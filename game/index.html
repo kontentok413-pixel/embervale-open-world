@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Embervale: Lantern Courier</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <canvas id="world-canvas" aria-label="Embervale: Lantern Courier open world valley"></canvas>
+
+  <div id="hud-layer" class="hud-layer hidden">
+    <section id="quest-panel" class="hud-card quest-panel" aria-live="polite">
+      <div class="quest-head">
+        <span class="badge-dot"></span>
+        <span class="quest-kicker">COURIER TASK</span>
+        <span id="quest-step-count" class="quest-step-count">1 / 6</span>
+      </div>
+      <h2 id="quest-title" class="quest-title">Meet Keeper Talia</h2>
+      <p id="quest-desc" class="quest-desc">Walk to the fountain in Hearthbrook Square and press E.</p>
+      <div class="quest-meta">
+        <span id="quest-distance" class="meta-pill">32 m</span>
+        <span id="beacon-progress" class="meta-pill accent">Beacons 0/3</span>
+        <span id="shard-progress" class="meta-pill gold">Shards 0/8</span>
+      </div>
+      <div id="quest-pips" class="quest-pips"></div>
+    </section>
+
+    <section id="compass-panel" class="hud-card compass-panel" aria-label="Compass">
+      <div class="compass-track">
+        <div id="compass-strip" class="compass-strip"></div>
+        <div id="compass-needle" class="compass-needle"></div>
+      </div>
+      <div class="compass-info">
+        <span id="compass-target">Hearthbrook Square</span>
+        <span id="clock-display" class="clock-display">08:40 AM</span>
+      </div>
+    </section>
+
+    <div id="top-actions" class="top-actions">
+      <button id="btn-map" class="hud-btn" type="button" title="Open Full Map (M)">Map [M]</button>
+      <button id="btn-mute" class="hud-btn" type="button" title="Toggle Sound (N)">Audio: On [N]</button>
+    </div>
+
+    <div id="banner-toast" class="banner-toast hidden" role="status">
+      <div id="banner-kicker" class="banner-kicker">TASK COMPLETE</div>
+      <div id="banner-title" class="banner-title">Beacon Kindled</div>
+      <div id="banner-sub" class="banner-sub">Follow the golden route to the next landmark.</div>
+    </div>
+
+    <div id="dialogue-box" class="hud-card dialogue-box hidden">
+      <div id="dialogue-speaker" class="dialogue-speaker">Talia</div>
+      <div id="dialogue-text" class="dialogue-text"></div>
+      <button id="dialogue-close" class="dialogue-close" type="button">[E] Continue</button>
+    </div>
+
+    <section id="status-panel" class="hud-card status-panel">
+      <div class="mode-row">
+        <span id="mode-pill" class="mode-pill">ON FOOT</span>
+        <span id="speed-readout" class="speed-readout">0 km/h</span>
+        <span id="landmark-readout" class="landmark-readout">Hearthbrook</span>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label">HP</span>
+        <div class="bar-track"><div id="bar-health" class="bar-fill health"></div></div>
+      </div>
+      <div class="bar-row">
+        <span class="bar-label" id="bar-energy-label">STAM</span>
+        <div class="bar-track"><div id="bar-energy" class="bar-fill stamina"></div></div>
+      </div>
+      <div class="key-hints">
+        <span><kbd>WASD</kbd> Move</span>
+        <span><kbd>Shift</kbd> Sprint/Boost</span>
+        <span><kbd>E</kbd> Use</span>
+        <span><kbd>M</kbd> Map</span>
+      </div>
+    </section>
+
+    <button id="minimap-button" class="hud-card minimap-frame" type="button" title="Click or press M to open full map">
+      <canvas id="minimap-canvas" width="248" height="148"></canvas>
+      <div class="minimap-label">
+        <span>VALLEY MAP</span>
+        <span class="minimap-key">[M]</span>
+      </div>
+    </button>
+  </div>
+
+  <div id="title-overlay" class="overlay-screen">
+    <div class="title-card">
+      <div class="title-crest">EMBERVALE</div>
+      <h1 class="title-main">Lantern Courier</h1>
+      <p class="title-tagline">
+        Cross six sunlit biomes on foot or in your Sunbuggy. Follow the valley roads, gather Ember Shards,
+        and rekindle the three ancient beacons before dusk settles over Embervale.
+      </p>
+      <div class="title-controls">
+        <div><kbd>WASD / Arrows</kbd> Walk or drive</div>
+        <div><kbd>Shift</kbd> Sprint or turbo boost</div>
+        <div><kbd>E</kbd> Enter buggy, talk, kindle</div>
+        <div><kbd>M</kbd> Atlas map &amp; click waypoint</div>
+        <div><kbd>N</kbd> Toggle WebAudio sound</div>
+      </div>
+      <button id="btn-play" class="primary-btn" type="button">Begin Journey</button>
+    </div>
+  </div>
+
+  <div id="map-overlay" class="overlay-screen map-screen hidden">
+    <div class="atlas-card">
+      <header class="atlas-header">
+        <div>
+          <div class="atlas-kicker">CARTOGRAPHER'S ATLAS</div>
+          <h2 class="atlas-title">Embervale Valley</h2>
+        </div>
+        <div class="atlas-actions">
+          <span class="atlas-hint">Click anywhere on the map to set or clear a waypoint</span>
+          <button id="btn-clear-wp" class="hud-btn" type="button">Clear Pin</button>
+          <button id="btn-close-map" class="primary-btn compact" type="button">Close [M]</button>
+        </div>
+      </header>
+      <div class="atlas-canvas-wrap">
+        <canvas id="fullmap-canvas" width="1100" height="580"></canvas>
+      </div>
+      <footer class="atlas-legend">
+        <span><i class="swatch player"></i>You</span>
+        <span><i class="swatch buggy"></i>Sunbuggy</span>
+        <span><i class="swatch route"></i>Active Route</span>
+        <span><i class="swatch beacon-off"></i>Unlit Beacon</span>
+        <span><i class="swatch beacon-on"></i>Lit Beacon</span>
+        <span><i class="swatch shard"></i>Ember Shard</span>
+        <span><i class="swatch wp"></i>Custom Waypoint</span>
+        <span id="atlas-stats" class="atlas-stats">0/3 Beacons · 0/8 Shards</span>
+      </footer>
+    </div>
+  </div>
+
+  <div id="victory-overlay" class="overlay-screen hidden">
+    <div class="title-card victory-card">
+      <div class="title-crest">VALLEY ILLUMINATED</div>
+      <h1 class="title-main">Journey Complete</h1>
+      <p class="title-tagline">
+        Every hearth beacon shines across Embervale from Hearthbrook Square to Suncrest Coast.
+        The valley roads are safe once more.
+      </p>
+      <div id="victory-stats" class="victory-stats"></div>
+      <button id="btn-restart" class="primary-btn" type="button">Play Again</button>
+    </div>
+  </div>
+
+  <script src="src/core.js"></script>
+  <script src="src/audio.js"></script>
+  <script src="src/worldData.js"></script>
+  <script src="src/worldProps.js"></script>
+  <script src="src/renderWorld.js"></script>
+  <script src="src/renderEntities.js"></script>
+  <script src="src/hud.js"></script>
+  <script src="src/engine.js"></script>
+</body>
+</html>
