@@ -1,14 +1,13 @@
-// Local static server for Embervale: Lantern Courier (Node 22, standard library only).
-// Usage: `node serve.ts` or `node serve.ts --port 3000`.
+// Tiny static HTTP server for game/ (Node 22, standard library only).
+// Usage: node serve.ts [--port 8080]
 import { createReadStream, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const gameRoot = resolve(fileURLToPath(new URL('./game', import.meta.url)));
-const args = process.argv.slice(2);
-const portFlag = args.indexOf('--port');
-const parsedPort = portFlag === -1 ? 8080 : Number(args[portFlag + 1]);
+const portFlag = process.argv.indexOf('--port');
+const parsedPort = portFlag >= 0 ? Number(process.argv[portFlag + 1]) : 8080;
 const port = Number.isInteger(parsedPort) && parsedPort > 0 && parsedPort < 65536 ? parsedPort : 8080;
 
 const MIME_TYPES: Record<string, string> = {
@@ -21,7 +20,6 @@ const MIME_TYPES: Record<string, string> = {
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.svg': 'image/svg+xml',
-  '.webp': 'image/webp',
   '.ico': 'image/x-icon',
   '.wav': 'audio/wav',
   '.mp3': 'audio/mpeg',
@@ -29,36 +27,38 @@ const MIME_TYPES: Record<string, string> = {
   '.txt': 'text/plain; charset=utf-8',
 };
 
-createServer((req, res) => {
-  const reqUrl = new URL(req.url ?? '/', 'http://localhost');
+const server = createServer((req, res) => {
+  const reqUrl = new URL(req.url ?? '/', 'http://127.0.0.1');
   let pathname: string;
   try {
     pathname = decodeURIComponent(reqUrl.pathname);
   } catch {
-    res.writeHead(400).end('bad request');
+    res.writeHead(400).end('Bad Request');
     return;
   }
   if (pathname.endsWith('/')) pathname += 'index.html';
   const target = resolve(join(gameRoot, normalize(pathname)));
   if (target !== gameRoot && !target.startsWith(gameRoot + sep)) {
-    res.writeHead(403).end('forbidden');
+    res.writeHead(403).end('Forbidden');
     return;
   }
-  let fileSize: number;
+  let size: number;
   try {
     const info = statSync(target);
-    if (!info.isFile()) throw new Error('not a regular file');
-    fileSize = info.size;
+    if (!info.isFile()) throw new Error('Not a regular file');
+    size = info.size;
   } catch {
-    res.writeHead(404).end('not found');
+    res.writeHead(404).end('Not Found');
     return;
   }
   res.writeHead(200, {
     'content-type': MIME_TYPES[extname(target).toLowerCase()] ?? 'application/octet-stream',
-    'content-length': fileSize,
+    'content-length': size,
     'cache-control': 'no-store',
   });
   createReadStream(target).pipe(res);
-}).listen(port, '127.0.0.1', () => {
-  console.log(`Embervale: Lantern Courier running at http://localhost:${port}`);
+});
+
+server.listen(port, '127.0.0.1', () => {
+  console.log(`Embervale serving at http://localhost:${port}`);
 });
