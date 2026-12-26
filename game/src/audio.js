@@ -1,162 +1,141 @@
-// WebAudio procedural sound synthesizer for Embervale (footsteps, engine hum, chimes, fanfares).
-(function createAudioModule(global) {
+/* Offline synthesized WebAudio sound effects and gentle ambient loop. */
+(function (global) {
   'use strict';
 
-  const Embervale = global.Embervale;
+  const EV = global.EV = global.EV || {};
 
-  function createAudioEngine() {
+  function createAudio() {
     let ctx = null;
-    let masterGain = null;
+    let master = null;
     let engineOsc = null;
-    let engineSub = null;
     let engineGain = null;
-    let muted = false;
-    let initialized = false;
-    let footstepTimer = 0;
+    let enabled = false;
+    let muted = true;
+    let musicTimer = 0;
+    let noteIndex = 0;
+    const scale = [261.63, 293.66, 329.63, 392.0, 440.0, 523.25, 392.0, 329.63];
 
-    function ensureStarted() {
-      if (initialized) {
-        if (ctx && ctx.state === 'suspended') {
-          ctx.resume().catch(() => {});
-        }
-        return true;
+    function unlock() {
+      if (ctx) {
+        if (ctx.state === 'suspended') ctx.resume().catch(function () {});
+        return;
       }
-      const AudioCtx = global.AudioContext || global.webkitAudioContext;
-      if (!AudioCtx) return false;
-      try {
-        ctx = new AudioCtx();
-        masterGain = ctx.createGain();
-        masterGain.gain.value = muted ? 0 : 0.34;
-        masterGain.connect(ctx.destination);
+      const AC = global.AudioContext || global.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      master.gain.value = muted ? 0 : 0.24;
+      master.connect(ctx.destination);
 
-        engineGain = ctx.createGain();
-        engineGain.gain.value = 0;
-        engineGain.connect(masterGain);
-
-        const filter = ctx.createBiquadFilter();
-        filter.type = 'lowpass';
-        filter.frequency.value = 260;
-        filter.connect(engineGain);
-
-        engineOsc = ctx.createOscillator();
-        engineOsc.type = 'sawtooth';
-        engineOsc.frequency.value = 54;
-        engineOsc.connect(filter);
-        engineOsc.start();
-
-        engineSub = ctx.createOscillator();
-        engineSub.type = 'triangle';
-        engineSub.frequency.value = 27;
-        engineSub.connect(filter);
-        engineSub.start();
-
-        initialized = true;
-        return true;
-      } catch {
-        return false;
-      }
+      // Gentle Sunbuggy engine synth
+      engineOsc = ctx.createOscillator();
+      engineOsc.type = 'sawtooth';
+      engineOsc.frequency.value = 54;
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = 180;
+      engineGain = ctx.createGain();
+      engineGain.gain.value = 0;
+      engineOsc.connect(filter);
+      filter.connect(engineGain);
+      engineGain.connect(master);
+      engineOsc.start();
+      enabled = true;
     }
 
-    function playTone(freq, duration, type, volume, slideTo) {
-      if (muted || !ensureStarted()) return;
-      const now = ctx.currentTime;
+    function setMuted(nextMuted) {
+      muted = !!nextMuted;
+      if (!muted) unlock();
+      if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 0.24, ctx.currentTime, 0.04);
+      return muted;
+    }
+
+    function toggle() {
+      return setMuted(!muted);
+    }
+
+    function playTone(freq, dur, type, vol, slideTo) {
+      if (!enabled || muted || !ctx || !master) return;
+      const t = ctx.currentTime;
       const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
+      const g = ctx.createGain();
       osc.type = type || 'sine';
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) {
-        osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
-      }
-      gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(volume || 0.14, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-      osc.connect(gain);
-      gain.connect(masterGain);
-      osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.frequency.setValueAtTime(freq, t);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(vol || 0.2, t + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(g);
+      g.connect(master);
+      osc.start(t);
+      osc.stop(t + dur + 0.02);
     }
 
-    function updateMovementSound(dt, driving, speedRatio, sprinting) {
-      if (!initialized || !engineGain) return;
-      const now = ctx.currentTime;
-      if (driving && !muted) {
-        const baseFreq = 48 + speedRatio * 74;
-        engineOsc.frequency.setTargetAtTime(baseFreq, now, 0.06);
-        engineSub.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.06);
-        engineGain.gain.setTargetAtTime(0.07 + speedRatio * 0.08, now, 0.08);
-      } else {
-        engineGain.gain.setTargetAtTime(0, now, 0.08);
-      }
+    function playShard() {
+      playTone(587.3, 0.22, 'triangle', 0.22, 880);
+      setTimeout(function () { playTone(880, 0.28, 'sine', 0.18, 1174.6); }, 65);
+    }
 
-      if (!driving && speedRatio > 0.18 && !muted) {
-        footstepTimer -= dt * (sprinting ? 1.55 : 1);
-        if (footstepTimer <= 0) {
-          footstepTimer = 0.34;
-          const jitter = 110 + Math.random() * 45;
-          playTone(jitter, 0.05, 'triangle', 0.045, 58);
+    function playBeacon() {
+      [261.63, 329.63, 392.0, 523.25].forEach(function (f, i) {
+        setTimeout(function () { playTone(f, 0.85, 'triangle', 0.18, f * 1.008); }, i * 85);
+      });
+    }
+
+    function playCrate() {
+      playTone(130, 0.13, 'square', 0.22, 52);
+      playTone(220, 0.08, 'triangle', 0.14, 90);
+    }
+
+    function playBoost() {
+      playTone(180, 0.28, 'sawtooth', 0.11, 460);
+    }
+
+    function playClick() {
+      playTone(520, 0.06, 'sine', 0.1, 660);
+    }
+
+    function playStep() {
+      playTone(95 + Math.random() * 20, 0.045, 'triangle', 0.06, 65);
+    }
+
+    function playFirework() {
+      playTone(210 + Math.random() * 180, 0.22, 'sine', 0.09, 640);
+      setTimeout(function () { playTone(120 + Math.random() * 90, 0.3, 'triangle', 0.12, 48); }, 180);
+    }
+
+    function update(dt, driving, speedNorm) {
+      if (!enabled || !ctx) return;
+      if (engineGain && engineOsc) {
+        const targetGain = (!muted && driving) ? (0.04 + speedNorm * 0.09) : 0;
+        engineGain.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.05);
+        engineOsc.frequency.setTargetAtTime(48 + speedNorm * 82, ctx.currentTime, 0.06);
+      }
+      if (!muted) {
+        musicTimer -= dt;
+        if (musicTimer <= 0) {
+          musicTimer = 1.15;
+          playTone(scale[noteIndex % scale.length], 0.9, 'sine', 0.032);
+          noteIndex += 1;
         }
-      } else {
-        footstepTimer = 0.06;
       }
-    }
-
-    function playShardPickup() {
-      playTone(660, 0.14, 'triangle', 0.16, 880);
-      setTimeout(() => playTone(990, 0.22, 'sine', 0.14, 1320), 65);
-    }
-
-    function playDoorToggle(entering) {
-      if (entering) {
-        playTone(170, 0.12, 'triangle', 0.14, 240);
-        setTimeout(() => playTone(90, 0.16, 'sawtooth', 0.08, 120), 60);
-      } else {
-        playTone(230, 0.12, 'triangle', 0.12, 135);
-      }
-    }
-
-    function playDialogueChirp() {
-      playTone(440, 0.08, 'sine', 0.1, 560);
-      setTimeout(() => playTone(580, 0.11, 'triangle', 0.09, 640), 70);
-    }
-
-    function playTaskComplete() {
-      const notes = [523.25, 659.25, 783.99, 1046.5];
-      notes.forEach((n, idx) => {
-        setTimeout(() => playTone(n, 0.28, 'triangle', 0.14), idx * 95);
-      });
-    }
-
-    function playVictoryFanfare() {
-      const notes = [392.0, 523.25, 659.25, 783.99, 1046.5, 1318.5];
-      notes.forEach((n, idx) => {
-        setTimeout(() => playTone(n, 0.48, 'triangle', 0.16), idx * 120);
-      });
-    }
-
-    function toggleMute() {
-      muted = !muted;
-      if (masterGain && ctx) {
-        masterGain.gain.setTargetAtTime(muted ? 0 : 0.34, ctx.currentTime, 0.04);
-      }
-      return muted;
-    }
-
-    function isMuted() {
-      return muted;
     }
 
     return {
-      ensureStarted,
-      updateMovementSound,
-      playShardPickup,
-      playDoorToggle,
-      playDialogueChirp,
-      playTaskComplete,
-      playVictoryFanfare,
-      toggleMute,
-      isMuted,
+      unlock: unlock,
+      setMuted: setMuted,
+      toggle: toggle,
+      isMuted: function () { return muted; },
+      playShard: playShard,
+      playBeacon: playBeacon,
+      playCrate: playCrate,
+      playBoost: playBoost,
+      playClick: playClick,
+      playStep: playStep,
+      playFirework: playFirework,
+      update: update,
     };
   }
 
-  Embervale.audio = { createAudioEngine };
+  EV.audio = { createAudio: createAudio };
 })(window);
